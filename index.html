@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3vonok — контроль качества звонков</title>
+<style>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#20304b;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}header{height:58px;background:#13243e;color:white;display:flex;align-items:center;justify-content:space-between;padding:0 25px;gap:20px}.brand{font-size:22px;font-weight:850;letter-spacing:-.7px}.brand span{color:#4aa9ff}header small{color:#b9c8db}.layout{display:grid;grid-template-columns:225px minmax(0,1fr);min-height:calc(100vh - 58px)}aside{background:white;border-right:1px solid #e1e7ef;padding:20px 10px}.nav{display:block;width:100%;border:0;background:transparent;text-align:left;padding:12px 14px;border-radius:8px;color:#475a75;margin-bottom:4px}.nav.active{background:#e9f2ff;color:#1764bf;font-weight:700}.nav:hover{background:#f0f5fb}main{padding:26px;max-width:1600px;width:100%;margin:auto}.pagehead{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:18px}.pagehead h1{font-size:25px;margin:0}.sub{color:#8290a3;font-size:13px;margin-top:4px}.btn{border:1px solid #d6e0eb;background:white;color:#30445f;border-radius:7px;padding:9px 14px}.btn.primary{background:#1874d1;border-color:#1874d1;color:white}.btn.danger{color:#b72c3a}.btn:hover{filter:brightness(.97)}.card{background:white;border:1px solid #e0e6ef;border-radius:11px;padding:18px;margin-bottom:17px;box-shadow:0 1px 3px #23385308}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.metric{font-size:28px;font-weight:800;margin:8px 0}.muted{color:#8190a3;font-size:12px}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.between{justify-content:space-between}.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#50617a}.field input,.field select,.field textarea{width:100%;border:1px solid #d8e1ec;border-radius:7px;padding:10px;background:white;color:#27364b;min-height:40px;font-weight:400}.field textarea{min-height:72px}.pill{display:inline-block;border-radius:20px;padding:4px 9px;font-size:12px;background:#eaf3ff;color:#2369ba}.good{background:#d9f8dd;color:#16813a}.warn{background:#fff0cf;color:#966600}.bad{background:#ffe1e5;color:#b72d4a}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th{text-align:left;background:#f6f8fb;color:#6e7e92;font-weight:600}th,td{border-bottom:1px solid #e9edf3;padding:12px 10px;vertical-align:middle}.sectiontitle{font-size:17px;font-weight:750;margin:0 0 14px}.criterion{border:1px solid #e1e7f0;border-radius:9px;padding:14px;margin:10px 0;background:#fcfdff}.criteriongrid{display:grid;grid-template-columns:2fr .8fr .8fr 1.1fr auto;gap:9px;align-items:end}.criteriongrid input,.criteriongrid select{width:100%}.chart{height:240px;display:flex;align-items:end;gap:12px;padding:12px 6px 0;border-bottom:1px solid #d9e2ef}.barcol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:end;height:100%;min-width:32px;gap:5px}.bar{background:#55a1f4;width:65%;border-radius:5px 5px 0 0;min-height:2px}.barlabel{font-size:11px;color:#77879b;white-space:nowrap}.notice{padding:13px 15px;background:#eef6ff;border:1px solid #d5e7fa;color:#49647e;border-radius:8px;font-size:13px}.hidden{display:none!important}.score{font-size:34px;font-weight:850;color:#1572cc}.tag{border-radius:5px;padding:3px 7px;background:#eef2f8;font-size:12px}.wide{grid-column:1/-1}.small{font-size:12px}.widget{min-height:280px}.widgetgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.iconbtn{border:0;background:#eef2f8;border-radius:6px;padding:8px}.error{color:#b72c3a;font-size:13px}footer{padding:15px;color:#7d8da1;font-size:12px;text-align:center}
+/* Стили блока ИИ-транскрибации */
+.ai-box{background:linear-gradient(180deg,#f5f9ff 0%,#ffffff 100%);border:1px solid #cfe2fa}
+.dropzone{border:2px dashed #b9d2f2;border-radius:9px;padding:18px;text-align:center;background:#fafcff;cursor:pointer;transition:.2s}
+.dropzone:hover{border-color:#1874d1;background:#f0f6ff}
+.chatbox{max-height:320px;overflow-y:auto;border:1px solid #e1e7f0;border-radius:9px;padding:12px;background:#f8fafd;display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.msg{max-width:82%;padding:9px 12px;border-radius:10px;font-size:13px;line-height:1.4}
+.msg.agent{align-self:flex-start;background:#e8f2ff;color:#1b3554;border-top-left-radius:2px}
+.msg.client{align-self:flex-end;background:white;border:1px solid #e0e6ef;color:#27364b;border-top-right-radius:2px}
+.msghead{font-size:11px;color:#6e7e92;margin-bottom:3px;display:flex;gap:8px;align-items:center}
+.timecode{color:#1874d1;cursor:pointer;font-weight:600}
+.timecode:hover{text-decoration:underline}
+.aireason{margin-top:6px;font-size:12px;color:#2a5885;background:#eef5fd;padding:6px 10px;border-radius:6px;border-left:3px solid #1874d1}
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:950px){.layout{grid-template-columns:1fr}aside{display:flex;overflow:auto;padding:8px}.nav{white-space:nowrap;width:auto}.grid{grid-template-columns:repeat(2,1fr)}.criteriongrid{grid-template-columns:1fr 1fr}.widgetgrid{grid-template-columns:1fr}}@media(max-width:600px){main{padding:12px}.formgrid,.grid{grid-template-columns:1fr}.pagehead{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">A3<span>vonok</span> <small style="font-size:12px;font-weight:400">/ контроль качества + AI</small></div>
+  <div class="row"><small>Рабочий кабинет · SpeechKit & YandexGPT</small><span class="pill">Администратор</span></div>
+</header>
+<div class="layout">
+  <aside id="nav"></aside>
+  <main id="app"></main>
+</div>
+<footer>A3vonok + FastAPI + SQLite · Данные сохраняются в серверную базу данных a3vonok.db</footer>
+
+<script>
+const KEY='a3vonok_multilevel_v2';
+const defaultData={
+  templates:[{
+    id:'t1',name:'Контроль качества продаж',department:'Продажи',type:'Исходящий',
+    formula:'weighted_average',critical:'cap',cap:40,
+    sections:[
+      {id:'s1',name:'Начало разговора',weight:40,items:[
+        {id:'q1',name:'Приветствие и представление',max:5,weight:1,critical:false},
+        {id:'q2',name:'Уточнение цели звонка',max:10,weight:2,critical:false}
+      ]},
+      {id:'s2',name:'Работа с клиентом',weight:60,items:[
+        {id:'q3',name:'Выявление потребностей',max:10,weight:3,critical:false},
+        {id:'q4',name:'Работа с возражениями',max:10,weight:2,critical:true}
+      ]}
+    ]
+  }],
+  evaluations:[],
+  widgets:[
+    {id:'w1',title:'Динамика качества',type:'bar',metric:'avg',group:'date'},
+    {id:'w2',title:'Качество по сотрудникам',type:'bar',metric:'avg',group:'employee'},
+    {id:'w3',title:'Количество оценок по отделам',type:'table',metric:'count',group:'department'}
+  ]
+};
+
+let state=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('a3vonok_detailed_v1')||'null')||structuredClone(defaultData);
+state.templates.forEach(t=>{let n=t.sections.length;t.sections.forEach((s,i)=>{if(!Number.isFinite(Number(s.weight)))s.weight=i===n-1?100-Math.floor(100/n)*(n-1):Math.floor(100/n)})});
+state.employees=state.employees||['Анна Иванова','Дмитрий Смирнов','Мария Петрова','Иван Кузнецов'];
+state.departments=state.departments||['Продажи','Поддержка','Удержание','Входящие'];
+
+let page='evaluate',editing=null,selectedTemplate='t1',assessment={},aiReasons={},currentTranscript=[],currentAudioUrl='',editWidget=null,selectedAudioFile=null,showManualForm=false;
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const save=()=>{
+  localStorage.setItem(KEY,JSON.stringify(state));
+  fetch('/api/state',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(state)
+  }).catch(err=>console.error('Ошибка сохранения в БД:',err));
+};
+const uid=()=>Math.random().toString(36).slice(2,10);
+const pct=x=>Number(x).toFixed(1)+'%';
+const field=(label,html)=>`<label class="field">${label}${html}</label>`;
+const inp=(id,v='',type='text')=>`<input id="${id}" type="${type}" value="${esc(v)}">`;
+const sel=(id,options,value)=>`<select id="${id}">${options.map(o=>{let [v,t]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${v===value?'selected':''}>${esc(t)}</option>`}).join('')}</select>`;
+const btn=(txt,fn,primary=false)=>`<button class="btn ${primary?'primary':''}" onclick="${fn}">${txt}</button>`;
+const head=(title,sub,action='')=>`<div class="pagehead"><div><h1>${title}</h1><div class="sub">${sub}</div></div>${action}</div>`;
+
+function nav(){
+  let n=[['dashboard','▦ Дашборды'],['evaluations','☷ Журнал оценок'],['evaluate','✓ Оценить звонок (AI)'],['templates','☑ Конструктор чек-листов'],['reports','▥ Аналитика и отчёты'],['settings','⚙ Настройки']];
+  document.getElementById('nav').innerHTML=n.map(([id,t])=>`<button class="nav ${page===id?'active':''}" onclick="go('${id}')">${t}</button>`).join('');
+}
+function go(p){page=p;render()}
+function render(){
+  nav();
+  let r={dashboard:dashboard,evaluations:evaluations,evaluate:evaluate,templates:templates,reports:reports,settings:settings};
+  document.getElementById('app').innerHTML=r[page]();
+  if(page==='evaluate'){updateScore();initAudioDropzone();}
+}
+
+function compute(t,answers){
+  let sections=[],critical=false,active=0;
+  for(let s of t.sections){
+    let numerator=0,denom=0,used=0;
+    for(let q of s.items){
+      let raw=answers[q.id];
+      if(raw===null||raw===undefined||raw==='')continue;
+      let max=Number(q.max),weight=Number(q.weight),v=Math.max(0,Math.min(max,Number(raw)));
+      if(!(max>0&&weight>0))continue;
+      used++;active++;
+      if(t.formula==='simple'){numerator+=v/max;denom+=1}
+      else if(t.formula==='weighted_average'){numerator+=v/max*weight;denom+=weight}
+      else{numerator+=v*weight;denom+=max*weight}
+      if(q.critical&&v===0)critical=true;
+    }
+    sections.push({id:s.id,name:s.name,weight:Number(s.weight)||0,active:used,percent:denom?100*numerator/denom:null});
+  }
+  let relevant=sections.filter(s=>s.active>0&&s.weight>0),weightSum=relevant.reduce((a,s)=>a+s.weight,0);
+  let base=weightSum?relevant.reduce((a,s)=>a+s.percent*s.weight,0)/weightSum:0;
+  let score=critical&&t.critical==='zero'?0:critical&&t.critical==='cap'?Math.min(base,Number(t.cap)||0):base;
+  return {score:Math.max(0,Math.min(100,score)),base,critical,active,sections};
+}
+
+function summary(){let x=state.evaluations;return {n:x.length,avg:x.length?x.reduce((a,b)=>a+b.score,0)/x.length:0,critical:x.filter(e=>e.critical).length,employees:new Set(x.map(e=>e.employee)).size}}
+function metrics(){let s=summary();return `<div class="grid">${[['Всего оценок',s.n],['Среднее качество',pct(s.avg)],['Критические ошибки',s.critical],['Оценённых сотрудников',s.employees]].map(([l,v])=>`<div class="card"><div class="muted">${l}</div><div class="metric">${v}</div></div>`).join('')}</div>`}
+
+function groupData(w,filtered=state.evaluations){
+  let m={};
+  filtered.forEach(e=>{let k=w.group==='date'?e.date.slice(0,7):w.group==='employee'?e.employee:w.group==='department'?e.department:e.templateName;m[k]??=[];m[k].push(e)});
+  return Object.entries(m).sort((a,b)=>a.localeCompare(b)).map(([name,rows])=>({name,value:w.metric==='count'?rows.length:rows.reduce((s,r)=>s+r.score,0)/rows.length}));
+}
+
+function widgetHTML(w,filtered=state.evaluations){
+  let d=groupData(w,filtered);
+  let action=page==='dashboard'?`<button class="iconbtn" title="Редактировать" onclick="widgetEditor('${w.id}')">✎</button> <button class="iconbtn" title="Удалить" onclick="removeWidget('${w.id}')">×</button>`:'';
+  return `<div class="card widget"><div class="row between"><div class="sectiontitle">${esc(w.title)}</div><div>${action}</div></div>${!d.length?'<div class="notice">Нет оценок для построения графика. Создайте первую оценку.</div>':w.type==='table'?`<div class="tablewrap"><table><thead><tr><th>Группа</th><th>${w.metric==='count'?'Количество':'Средний балл'}</th></tr></thead><tbody>${d.map(x=>`<tr><td>${esc(x.name)}</td><td>${w.metric==='count'?x.value:pct(x.value)}</td></tr>`).join('')}</tbody></table></div>`:`<div class="chart">${d.slice(-12).map(x=>`<div class="barcol"><b class="small">${w.metric==='count'?x.value:pct(x.value)}</b><div class="bar" style="height:${Math.max(2,(x.value/Math.max(w.metric==='count'?Math.max(...d.map(z=>z.value)):100,1))*175)}px"></div><div class="barlabel">${esc(x.name.length>13?x.name.slice(0,11)+'…':x.name)}</div></div>`).join('')}</div>`}</div>`;
+}
+
+function dashboard(){return head('Дашборды','Общие показатели и настраиваемые аналитические виджеты',btn('+ Добавить виджет','widgetEditor()',true))+metrics()+`<div class="widgetgrid">${state.widgets.map(w=>widgetHTML(w)).join('')}</div><div id="widgetform"></div>`}
+function widgetEditor(id){let w=state.widgets.find(x=>x.id===id)||{title:'Новый виджет',type:'bar',metric:'avg',group:'employee'};editWidget=id||null;document.getElementById('widgetform').innerHTML=`<div class="card"><h3>${id?'Редактирование':'Новый'} виджет</h3><div class="formgrid">${field('Название',inp('wtitle',w.title))}${field('Тип отображения',sel('wtype',[['bar','Столбчатый график'],['table','Таблица']],w.type))}${field('Показатель',sel('wmetric',[['avg','Средний процент качества'],['count','Количество оценок']],w.metric))}${field('Группировка',sel('wgroup',[['date','Месяц'],['employee','Сотрудник'],['department','Отдел'],['templateName','Чек-лист']],w.group))}</div><p>${btn('Сохранить виджет','saveWidget()',true)} ${btn('Отмена','render()')}</p></div>`;document.getElementById('widgetform').scrollIntoView({behavior:'smooth',block:'nearest'})}
+function saveWidget(){let w={id:editWidget||uid(),title:document.getElementById('wtitle').value||'Виджет',type:document.getElementById('wtype').value,metric:document.getElementById('wmetric').value,group:document.getElementById('wgroup').value};if(editWidget)state.widgets=state.widgets.map(x=>x.id===editWidget?w:x);else state.widgets.push(w);save();render()}
+function removeWidget(id){if(confirm('Удалить виджет?')){state.widgets=state.widgets.filter(w=>w.id!==id);save();render()}}
+
+function templates(){return head('Конструктор чек-листов','Вес разделов — 100%, формулы критериев и итоговый процент',btn('+ Новый чек-лист','newTemplate()',true))+`<div class="card tablewrap"><table><thead><tr><th>Название</th><th>Отдел</th><th>Тип звонка</th><th>Формула</th><th>Критерии</th><th>Вес разделов</th><th>Действия</th></tr></thead><tbody>${state.templates.map(t=>`<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.department)}</td><td>${esc(t.type)}</td><td>${esc(formulaLabel(t.formula))}</td><td>${t.sections.flatMap(s=>s.items).length}</td><td>${t.sections.map(s=>esc(s.name)+': '+(s.weight??0)+'%').join('<br>')}</td><td>${btn('Редактировать',`openTemplate('${t.id}')`)} ${btn('Копировать',`copyTemplate('${t.id}')`)}</td></tr>`).join('')}</tbody></table></div><div id="editor"></div>`}
+const formulaLabel=x=>({simple:'Простой средний',weighted_average:'Средневзвешенный',weighted_points:'Взвешенный по баллам'})[x]||x;
+function newTemplate(){editing={id:uid(),name:'Новый чек-лист',department:state.departments[0]||'Продажи',type:'Исходящий',formula:'weighted_average',critical:'cap',cap:40,sections:[{id:uid(),name:'Основной раздел',weight:100,items:[]}]};showTemplateEditor()}
+function openTemplate(id){editing=structuredClone(state.templates.find(t=>t.id===id));showTemplateEditor()}
+function copyTemplate(id){editing=structuredClone(state.templates.find(t=>t.id===id));editing.id=uid();editing.name+=' (копия)';showTemplateEditor()}
+function readEditor(){if(!editing)return;for(let k of ['name','department','type','formula','critical','cap']){let el=document.getElementById('t_'+k);if(el)editing[k]=k==='cap'?Number(el.value):el.value}editing.sections.forEach(s=>{let el=document.getElementById('s_'+s.id);if(el)s.name=el.value;let sw=document.getElementById('sw_'+s.id);if(sw)s.weight=Number(sw.value);s.items.forEach(q=>{for(let k of ['name','max','weight','critical']){let e=document.getElementById('q_'+q.id+'_'+k);if(e)q[k]=k==='critical'?e.checked:k==='max'||k==='weight'?Number(e.value):e.value}})})}
+function showTemplateEditor(){let t=editing;document.getElementById('editor').innerHTML=`<div class="card"><div class="row between"><h2>Редактор чек-листа</h2><span class="pill">Максимальный результат: 100%</span></div><div class="formgrid">${field('Название',inp('t_name',t.name))}${field('Отдел',sel('t_department',state.departments,t.department))}${field('Тип коммуникации',sel('t_type',['Входящий','Исходящий','Чат','Другое'],t.type))}${field('Формула расчёта',sel('t_formula',[['simple','Простой средний процентов'],['weighted_average','Средневзвешенный процентов'],['weighted_points','Взвешенный по баллам']],t.formula))}${field('Правило критической ошибки',sel('t_critical',[['none','Без ограничения'],['cap','Ограничить итоговый процент'],['zero','Обнулить итоговую оценку']],t.critical))}${field('Максимум при критической ошибке (%)',inp('t_cap',t.cap,'number'))}</div><div class="notice" style="margin:15px 0">Вес каждого раздела задаётся в процентах. Сумма весов разделов должна быть ровно 100%. Итог = сумма (процент раздела × вес раздела / 100).</div><div id="sections">${t.sections.map(s=>`<div class="card" style="background:#f9fbff"><div class="row between">${field('Название раздела',inp('s_'+s.id,s.name))}${field('Вес раздела (%)',`<input id="sw_${s.id}" type="number" min="0" max="100" step="0.1" value="${s.weight??0}">`)}<button class="btn danger" onclick="deleteSection('${s.id}')">Удалить раздел</button></div>${s.items.map(q=>`<div class="criterion"><div class="criteriongrid">${field('Критерий',inp('q_'+q.id+'_name',q.name))}${field('Макс. балл',inp('q_'+q.id+'_max',q.max,'number'))}${field('Вес',inp('q_'+q.id+'_weight',q.weight,'number'))}<label class="field">Критическая ошибка<label class="row"><input id="q_${q.id}_critical" type="checkbox" ${q.critical?'checked':''}> Да</label></label><button class="btn danger" onclick="deleteCriterion('${s.id}','${q.id}')">×</button></div></div>`).join('')}<button class="btn" onclick="addCriterion('${s.id}')">+ Добавить критерий</button></div>`).join('')}</div><p>${btn('+ Добавить раздел','addSection()')} ${btn('Сохранить чек-лист','saveTemplate()',true)} ${btn('Отмена','render()')}</p></div>`;document.getElementById('editor').scrollIntoView({behavior:'smooth',block:'start'})}
+function addSection(){readEditor();editing.sections.push({id:uid(),name:'Новый раздел',weight:0,items:[]});showTemplateEditor()}
+function deleteSection(id){readEditor();editing.sections=editing.sections.filter(s=>s.id!==id);showTemplateEditor()}
+function addCriterion(id){readEditor();editing.sections.find(s=>s.id===id).items.push({id:uid(),name:'Новый критерий',max:10,weight:1,critical:false});showTemplateEditor()}
+function deleteCriterion(sid,qid){readEditor();let s=editing.sections.find(s=>s.id===sid);s.items=s.items.filter(q=>q.id!==qid);showTemplateEditor()}
+function addSection(){readEditor();editing.sections.push({id:uid(),name:'Новый раздел',weight:0,items:[]});showTemplateEditor()}
+function deleteSection(id){readEditor();editing.sections=editing.sections.filter(s=>s.id!==id);showTemplateEditor()}
+function addCriterion(id){readEditor();editing.sections.find(s=>s.id===id).items.push({id:uid(),name:'Новый критерий',max:10,weight:1,critical:false});showTemplateEditor()}
+function deleteCriterion(sid,qid){readEditor();let s=editing.sections.find(s=>s.id===sid);s.items=s.items.filter(q=>q.id!==qid);showTemplateEditor()}
+function saveTemplate(){readEditor();let items=editing.sections.flatMap(s=>s.items);if(!editing.name.trim()||!items.length||items.some(q=>!q.name.trim()||!(q.max>0)||!(q.weight>0))){alert('Заполните название и добавьте хотя бы один критерий с положительным максимальным баллом и весом.');return}let total=editing.sections.reduce((a,s)=>a+Number(s.weight),0);if(editing.sections.some(s=>!s.name.trim()||!Number.isFinite(s.weight)||s.weight<0||s.weight>100)||Math.abs(total-100)>0.001){alert('Сумма весов всех разделов должна составлять ровно 100%. Сейчас: '+total.toFixed(1)+'%.');return}let index=state.templates.findIndex(t=>t.id===editing.id);if(index<0)state.templates.push(editing);else state.templates[index]=editing;editing=null;save();render()}
+
+function evaluate(){
+  let t=state.templates.find(t=>t.id===selectedTemplate)||state.templates;
+  if(!t)return head('Оценить звонок','Сначала создайте чек-лист');
+  let opts=state.templates.map(x=>[x.id,x.name]);
+
+  // Показываем форму с оценками только если звонок уже расшифрован ИИ или включён ручной режим
+  const isFormVisible = currentTranscript.length > 0 || showManualForm;
+
+  let chatHtml = currentTranscript.length ? `
+    <div style="margin-top:14px">
+      <div class="row between">
+        <b>Аудиоплеер и расшифровка диалога (кликните по таймкоду для перемотки)</b>
+        <button class="btn small" onclick="copyChatText()">Копировать текст</button>
+      </div>
+      ${currentAudioUrl ? `<audio id="callAudioPlayer" controls src="${currentAudioUrl}" style="width:100%;margin-top:8px"></audio>` : ''}
+      <div class="chatbox" id="aiChatBox">
+        ${currentTranscript.map(m=>`
+          <div class="msg ${m.isAgent?'agent':'client'}">
+            <div class="msghead"><b>${esc(m.role)}</b> <span class="timecode" onclick="seekCallAudio('${m.time}')">${m.time}</span></div>
+            <div>${esc(m.text)}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  return head('Оценка звонка','Загрузите аудиозапись для автоматической расшифровки и оценки ИИ')+`
+    <div class="card ai-box">
+      <div class="row between" style="margin-bottom:12px">
+        <div class="sectiontitle" style="margin:0">🎙️ Загрузка звонка и выбор чек-листа</div>
+        <span class="pill">AI-ассистент</span>
+      </div>
+
+      <div style="margin-bottom:14px">
+        ${field('Чек-лист для оценки',`<select id="etemplate" onchange="changeAssessmentTemplate(this.value)">${opts.map(([id,n])=>`<option value="${id}" ${id===t.id?'selected':''}>${esc(n)}</option>`).join('')}</select>`)}
+      </div>
+
+      <div class="dropzone" id="audioDropzone">
+        <input type="file" id="callAudioInput" accept=".mp3,.wav,.ogg,audio/*" class="hidden">
+        <div id="dropzoneText">${selectedAudioFile ? `Выбран файл: <b>${esc(selectedAudioFile.name)}</b>` : 'Перетащите аудиофайл звонка сюда (MP3, WAV, OGG) или нажмите для выбора'}</div>
+      </div>
+
+      <div class="row between" style="margin-top:12px">
+        <button type="button" class="btn small" onclick="showManualForm=!showManualForm;render()">
+          ${isFormVisible ? 'Скрыть форму оценки' : 'Заполнить вручную без аудио'}
+        </button>
+        <button class="btn primary" id="runAiBtn" onclick="runAiAnalysis()" ${selectedAudioFile?'':'disabled'}>Расшифровать и оценить ИИ</button>
+      </div>
+      <div id="aiErrorBox" class="error hidden" style="margin-top:10px"></div>
+      ${chatHtml}
+    </div>
+
+    <div id="evaluationDetailsBlock" class="${isFormVisible ? '' : 'hidden'}">
+      <div class="card">
+        <div class="formgrid">
+          ${field('Сотрудник',sel('eemployee',state.employees,state.employees))}
+          ${field('Отдел',sel('edepartment',state.departments,t.department))}
+          ${field('Дата звонка',inp('edate',new Date().toISOString().slice(0,10),'date'))}
+          ${field('Ссылка / идентификатор звонка',inp('ecall',selectedAudioFile?selectedAudioFile.name:''))}
+          <div class="wide">
+            ${field('Резюме / комментарий',`<textarea id="ecomment" placeholder="Что было хорошо и что улучшить">${esc(assessment._summary||'')}</textarea>`)}
+          </div>
+        </div>
+      </div>
+
+      ${t.sections.map(s=>`
+        <div class="card">
+          <h3>${esc(s.name)} <span class="pill">Вес раздела ${s.weight??0}%</span></h3>
+          <div class="muted" id="section_score_${s.id}"></div>
+          ${s.items.map(q=>`
+            <div class="criterion">
+              <div class="row between">
+                <div style="flex:1">
+                  <b>${esc(q.name)}</b> ${q.critical?'<span class="pill bad">Критический</span>':''}
+                  <div class="muted">Максимум ${q.max} · Вес ${q.weight}</div>
+                  ${aiReasons[q.id] ? `<div class="aireason"><b>Мнение ИИ:</b> ${esc(aiReasons[q.id])}</div>` : ''}
+                </div>
+                <div style="min-width:200px">
+                  ${sel('a_'+q.id,[...Array(Math.min(101,Math.floor(q.max)+1))].map((_,i)=>[String(i),`${i} / ${q.max}`]).concat([['na','Не применимо']]),assessment[q.id]===null?'na':String(assessment[q.id]??q.max))}
+                </div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `).join('')}
+
+      <div class="card">
+        <div class="row between">
+          <div>
+            <div class="muted">Итоговая оценка</div>
+            <div class="score" id="liveScore">100.0%</div>
+            <div class="muted" id="liveNote"></div>
+          </div>
+          ${btn('Сохранить оценку в журнал','saveEvaluation()',true)}
+        </div>
+      </div>
+    </div>`;
+}
+
+
+
+function initAudioDropzone(){
+  const dz=document.getElementById('audioDropzone');
+  const inp=document.getElementById('callAudioInput');
+  if(!dz||!inp)return;
+  dz.onclick=()=>inp.click();
+  dz.ondragover=e=>{e.preventDefault();dz.style.borderColor='#1874d1'};
+  dz.ondragleave=()=>{dz.style.borderColor='#b9d2f2'};
+  dz.ondrop=e=>{
+    e.preventDefault();
+    dz.style.borderColor='#b9d2f2';
+    if(e.dataTransfer.files && e.dataTransfer.files.length){
+      setAudioFile(e.dataTransfer.files[0]);
+    }
+  };
+  inp.onchange=e=>{
+    if(e.target.files && e.target.files.length){
+      setAudioFile(e.target.files[0]);
+    }
+  };
+}
+
+function translitRu(str){
+  const map={
+    shch:'щ',yo:'ё',zh:'ж',kh:'х',ts:'ц',ch:'ч',sh:'ш',yu:'ю',ya:'я',
+    a:'а',b:'б',v:'в',g:'г',d:'д',e:'е',z:'з',i:'и',y:'й',k:'к',l:'л',
+    m:'м',n:'н',o:'о',p:'п',r:'р',s:'с',t:'т',u:'у',f:'ф',h:'х',c:'ц',w:'в',x:'кс'
+  };
+  let res=str.toLowerCase();
+  for(const [lat,cyr] of Object.entries(map)){
+    res=res.split(lat).join(cyr);
+  }
+  return res.charAt(0).toUpperCase()+res.slice(1);
+}
+
+function parseCallFilename(filename){
+  const cleanName=filename.replace(/\.[^/.]+$/,'');
+  // Ищем паттерн: фамилия_имя_(in|out)_телефон_ГГГГ_ММ_ДД
+  const match=cleanName.match(/^([a-zA-Z]+)_([a-zA-Z]+)_(in|out)_(\d+)_(\d{4})_(\d{2})_(\d{2})/i);
+  if(!match)return null;
+
+  const lastName=translitRu(match[1]);
+  const firstName=translitRu(match[2]);
+  const fullName=`${firstName} ${lastName}`; // Например: "Татьяна Петрякова"
+  const direction=match[3].toLowerCase()==='out'?'Исх.':'Вх.';
+  const phone=match[4].startsWith('7')?'+'+match[4]:match[4];
+  const dateStr=`${match[5]}-${match[6]}-${match[7]}`;
+
+  return {fullName,direction,phone,dateStr};
+}
+
+function setAudioFile(file){
+  selectedAudioFile=file;
+  currentAudioUrl=URL.createObjectURL(file);
+  document.getElementById('dropzoneText').innerHTML=`Выбран файл: <b>${esc(file.name)}</b> (${(file.size/1024/1024).toFixed(2)} МБ)`;
+  document.getElementById('runAiBtn').disabled=false;
+
+  const parsed=parseCallFilename(file.name);
+  const callInput=document.getElementById('ecall');
+  const dateInput=document.getElementById('edate');
+  const empSelect=document.getElementById('eemployee');
+
+  if(parsed){
+    // Если сотрудника еще нет в справочнике A3vonok — добавляем автоматически
+    if(!state.employees.includes(parsed.fullName)){
+      state.employees.push(parsed.fullName);
+      save();
+      if(empSelect){
+        const opt=document.createElement('option');
+        opt.value=parsed.fullName;
+        opt.textContent=parsed.fullName;
+        empSelect.appendChild(opt);
+      }
+    }
+    if(empSelect)empSelect.value=parsed.fullName;
+    if(dateInput)dateInput.value=parsed.dateStr;
+    if(callInput)callInput.value=`${parsed.direction} ${parsed.phone} (${file.name})`;
+  }else{
+    if(callInput&&!callInput.value)callInput.value=file.name;
+  }
+}
+
+
+async function runAiAnalysis(){
+  if(!selectedAudioFile)return;
+  const t=state.templates.find(x=>x.id===selectedTemplate)||state.templates[0];
+  const btnEl=document.getElementById('runAiBtn'),errBox=document.getElementById('aiErrorBox');
+  btnEl.disabled=true;
+  btnEl.innerHTML='<span class="spinner"></span>Распознавание и оценка...';
+  errBox.classList.add('hidden');
+
+  const formData=new FormData();
+  formData.append('audio',selectedAudioFile);
+  formData.append('template_json',JSON.stringify(t));
+
+  try{
+    const res=await fetch('/api/analyze-call',{method:'POST',body:formData});
+    const raw=await res.text();
+    let data;
+    try{data=JSON.parse(raw)}catch(e){throw new Error(raw||`Ошибка сервера (${res.status})`)}
+    if(!res.ok){
+      const msg=Array.isArray(data.detail)?data.detail.map(x=>x.msg).join('; '):(data.detail||'Ошибка обработки аудио');
+      throw new Error(msg);
+    }
+    currentTranscript=data.transcript||[];
+    aiReasons={};
+    assessment={_summary:data.evaluation.summary||''};
+    (data.evaluation.items||[]).forEach(item=>{
+      assessment[item.question_id]=item.score;
+      aiReasons[item.question_id]=item.reason;
+    });
+    const empVal=document.getElementById('eemployee')?.value,deptVal=document.getElementById('edepartment')?.value,dateVal=document.getElementById('edate')?.value;
+    render();
+    if(empVal)document.getElementById('eemployee').value=empVal;
+    if(deptVal)document.getElementById('edepartment').value=deptVal;
+    if(dateVal)document.getElementById('edate').value=dateVal;
+  }catch(err){
+    errBox.textContent='Ошибка: '+err.message;
+    errBox.classList.remove('hidden');
+    btnEl.disabled=false;
+    btnEl.textContent='Расшифровать и оценить ИИ';
+  }
+}
+function seekCallAudio(timeStr){const player=document.getElementById('callAudioPlayer');if(!player)return;const parts=timeStr.split(':');const sec=parseInt(parts,10)*60+parseInt(parts,10);if(player.duration>=sec){player.currentTime=sec;player.play()}}
+function copyChatText(){const box=document.getElementById('aiChatBox');if(box){navigator.clipboard.writeText(box.innerText);alert('Расшифровка скопирована!')}}
+function changeAssessmentTemplate(id){selectedTemplate=id;assessment={};aiReasons={};render()}
+function collectAnswers(){let t=state.templates.find(t=>t.id===selectedTemplate);let a={};t.sections.flatMap(s=>s.items).forEach(q=>{let v=document.getElementById('a_'+q.id).value;a[q.id]=v==='na'?null:Number(v)});return a}
+function updateScore(){let t=state.templates.find(t=>t.id===selectedTemplate);if(!t)return;let selects=t.sections.flatMap(s=>s.items).map(q=>document.getElementById('a_'+q.id));selects.forEach(x=>x.addEventListener('change',updateScore));let r=compute(t,collectAnswers());document.getElementById('liveScore').textContent=pct(r.score);r.sections.forEach(s=>{let el=document.getElementById('section_score_'+s.id);if(el)el.textContent=s.percent===null?'Нет применимых критериев':('Результат раздела: '+pct(s.percent)+' · вклад в итог: '+pct(s.percent*s.weight/100))});document.getElementById('liveNote').textContent=r.critical?'Сработало правило критической ошибки. Базовый балл: '+pct(r.base):'Применимых критериев: '+r.active}
+function saveEvaluation(){let t=state.templates.find(t=>t.id===selectedTemplate),a=collectAnswers(),r=compute(t,a);if(!r.active){alert('Нужен хотя бы один применимый критерий');return}state.evaluations.push({id:uid(),templateId:t.id,templateName:t.name,templateSnapshot:structuredClone(t),employee:document.getElementById('eemployee').value,department:document.getElementById('edepartment').value,date:document.getElementById('edate').value,call:document.getElementById('ecall').value,comment:document.getElementById('ecomment').value,answers:a,score:r.score,critical:r.critical,transcript:structuredClone(currentTranscript),aiReasons:structuredClone(aiReasons),createdAt:new Date().toISOString()});save();assessment={};aiReasons={};currentTranscript=[];selectedAudioFile=null;showManualForm=false;go('evaluations')}
+function evaluations(){
+  return head(
+    'Журнал оценок',
+    'Все сохранённые проверки звонков',
+    `<div class="row">${btn('📥 Скачать Excel (.xlsx)',"window.location.href='/api/export-excel'")}${btn('+ Оценить звонок',"go('evaluate')",true)}</div>`
+  )+
+  `<div class="card tablewrap"><table><thead><tr><th>Дата</th><th>Сотрудник</th><th>Отдел</th><th>Чек-лист</th><th>Оценка</th><th>Действия</th></tr></thead><tbody>${
+    state.evaluations.length?state.evaluations.slice().reverse().map(e=>`<tr><td>${esc(e.date)}</td><td>${esc(e.employee)}</td><td>${esc(e.department)}</td><td>${esc(e.templateName)}</td><td><span class="pill ${e.score>=80?'good':e.score>=60?'warn':'bad'}">${pct(e.score)}</span></td><td>${btn('Открыть',`viewEvaluation('${e.id}')`)}</td></tr>`).join(''):'<tr><td colspan="6">Пока нет оценок</td></tr>'
+  }</tbody></table></div><div id="evaluationEditor"></div>`;
+}
+
+function viewEvaluation(id){
+  let e=state.evaluations.find(x=>x.id===id);if(!e)return;
+  let t=e.templateSnapshot;
+  document.getElementById('evaluationEditor').innerHTML=`
+    <div class="card">
+      <div class="row between"><h3>Проверка: ${esc(e.employee)} (${esc(e.date)})</h3><span class="score">${pct(e.score)}</span></div>
+      <p><b>Комментарий:</b> ${esc(e.comment||'—')}</p>
+      ${e.transcript&&e.transcript.length?`<div class="chatbox">${e.transcript.map(m=>`<div class="msg ${m.isAgent?'agent':'client'}"><div class="msghead"><b>${esc(m.role)}</b> <span>${m.time}</span></div><div>${esc(m.text)}</div></div>`).join('')}</div>`:''}
+      <div style="margin-top:15px">${t.sections.map(s=>`<h4>${esc(s.name)}</h4>${s.items.map(q=>`<div class="criterion"><div class="row between"><div><b>${esc(q.name)}</b>${e.aiReasons&&e.aiReasons[q.id]?`<div class="aireason">${esc(e.aiReasons[q.id])}</div>`:''}</div><span class="pill">${e.answers[q.id]===null?'Н/П':e.answers[q.id]+' / '+q.max}</span></div></div>`).join('')}`).join('')}</div>
+      <p>${btn('Закрыть','render()')}</p>
+    </div>`;
+  document.getElementById('evaluationEditor').scrollIntoView({behavior:'smooth'});
+}
+
+function reports(){
+  return head(
+    'Аналитика и отчёты',
+    'Сводные показатели по всей базе оценок',
+    btn('📥 Выгрузить отчёт в Excel (.xlsx)',"window.location.href='/api/export-excel'",true)
+  )+metrics()+
+  `<div class="widgetgrid">
+    ${widgetHTML({title:'Качество по сотрудникам',type:'table',metric:'avg',group:'employee'})}
+    ${widgetHTML({title:'Качество по чек-листам',type:'bar',metric:'avg',group:'templateName'})}
+  </div>`;
+}
+
+function settings(){return head('Настройки','Управление списком сотрудников')+`<div class="card"><h3>Сотрудники</h3><p class="muted">Через запятую:</p><textarea id="set_emp" style="width:100%;min-height:60px">${esc(state.employees.join(', '))}</textarea><p>${btn('Сохранить список','saveSettings()',true)}</p></div>`}
+function saveSettings(){state.employees=document.getElementById('set_emp').value.split(',').map(s=>s.trim()).filter(Boolean);save();alert('Сохранено!');render()}
+async function initApp(){
+  try{
+    const res=await fetch('/api/state');
+    if(res.ok){
+      const serverData=await res.json();
+      if(serverData && serverData.templates){
+        state=serverData;
+        state.employees=state.employees||['Анна Иванова','Дмитрий Смирнов','Мария Петрова','Иван Кузнецов'];
+        state.departments=state.departments||['Продажи','Поддержка','Удержание','Входящие'];
+        localStorage.setItem(KEY,JSON.stringify(state));
+      }else if(state.evaluations.length || state.templates.length>1){
+        // Если на сервере база пока пустая, переносим в нее данные из браузера
+        save();
+      }
+    }
+  }catch(e){
+    console.warn('Не удалось загрузить состояние с сервера, используем локальный кэш');
+  }
+  render();
+}
+
+initApp();
+
+</script>
+</body>
+</html>
