@@ -7,9 +7,8 @@ import tempfile
 import traceback
 from datetime import datetime
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, StreamingResponse
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from pydantic import BaseModel
@@ -27,7 +26,7 @@ if not API_KEY or not FOLDER_ID:
     raise RuntimeError("Не найдены YC_API_KEY или YC_FOLDER_ID в файле .env!")
 
 sdk = AIStudio(auth=API_KEY, folder_id=FOLDER_ID)
-security = HTTPBasic()
+ACTIVE_SESSIONS: dict[str, dict] = {}
 
 
 def load_users() -> dict:
@@ -44,35 +43,44 @@ def load_users() -> dict:
     return users
 
 
-def get_current_user(credentials: HTTPBasicCredentials = Depends(security)) -> dict:
+@app.post("/api/login")
+async def login(request: Request):
+    body = await request.json()
+    username = str(body.get("username", "")).strip()
+    password = str(body.get("password", "")).strip()
+
     users = load_users()
-    user_info = users.get(credentials.username)
+    user_info = users.get(username)
 
     is_valid_user = user_info is not None
     is_valid_pass = is_valid_user and secrets.compare_digest(
-        credentials.password.encode("utf-8"),
+        password.encode("utf-8"),
         user_info["password"].encode("utf-8"),
     )
 
     if not (is_valid_user and is_valid_pass):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Неверный логин или пароль",
-            headers={"WWW-Authenticate": "Basic"},
-        )
+        raise HTTPException(status_code=401, detail="Неверный логин или пароль")
 
-    return {"username": credentials.username, "role": user_info["role"]}
+    token = secrets.token_hex(24)
+    user_data = {"username": username, "role": user_info["role"]}
+    ACTIVE_SESSIONS[token] = user_data
+    return {"token": token, "user": user_data}
+
+
+def get_current_user(
+    x_auth_token: str | None = Header(default=None),
+    token: str | None = None,
+) -> dict:
+    tok = x_auth_token or token
+    if not tok or tok not in ACTIVE_SESSIONS:
+        raise HTTPException(status_code=401, detail="Требуется авторизация")
+    return ACTIVE_SESSIONS[tok]
 
 
 def require_admin(user: dict = Depends(get_current_user)) -> dict:
     if user["role"] != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Недостаточно прав. Действие доступно только руководителю.",
-        )
+        raise HTTPException(status_code=403, detail="Недостаточно прав")
     return user
-
-
 def init_db():
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("""
@@ -100,7 +108,7 @@ class A3vonokEvaluation(BaseModel):
 
 
 @app.get("/", response_class=HTMLResponse)
-async def serve_frontend(user: dict = Depends(get_current_user)):
+async def serve_frontend():
     with open("index.html", "r", encoding="utf-8") as f:
         return f.read()
 
