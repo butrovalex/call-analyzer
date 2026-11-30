@@ -1,26 +1,23 @@
+import io
 import json
 import os
+import secrets
 import sqlite3
 import tempfile
 import traceback
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-import io
 from datetime import datetime
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from pydantic import BaseModel
 from yandex_ai_studio_sdk import AIStudio
 
-app = FastAPI()
-
-
-# ==========================================
-# НАСТРОЙКИ YANDEX CLOUD И БАЗЫ ДАННЫХ
-# ==========================================
-from dotenv import load_dotenv
-
 load_dotenv()
+
+app = FastAPI()
 
 API_KEY = os.getenv("YC_API_KEY")
 FOLDER_ID = os.getenv("YC_FOLDER_ID")
@@ -30,12 +27,52 @@ if not API_KEY or not FOLDER_ID:
     raise RuntimeError("Не найдены YC_API_KEY или YC_FOLDER_ID в файле .env!")
 
 sdk = AIStudio(auth=API_KEY, folder_id=FOLDER_ID)
+security = HTTPBasic()
 
 
+def load_users() -> dict:
+    raw = os.getenv("APP_USERS", "admin:admin:admin")
+    users = {}
+    for entry in raw.split(","):
+        parts = [p.strip() for p in entry.strip().split(":")]
+        if len(parts) >= 2:
+            it = iter(parts)
+            login = next(it)
+            password = next(it)
+            role = next(it, "agent")
+            users[login] = {"password": password, "role": role}
+    return users
 
-# ==========================================
-# ИНИЦИАЛИЗАЦИЯ БАЗЫ ДАННЫХ SQLITE
-# ==========================================
+
+def get_current_user(credentials: HTTPBasicCredentials = Depends(security)) -> dict:
+    users = load_users()
+    user_info = users.get(credentials.username)
+
+    is_valid_user = user_info is not None
+    is_valid_pass = is_valid_user and secrets.compare_digest(
+        credentials.password.encode("utf-8"),
+        user_info["password"].encode("utf-8"),
+    )
+
+    if not (is_valid_user and is_valid_pass):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный логин или пароль",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+
+    return {"username": credentials.username, "role": user_info["role"]}
+
+
+def require_admin(user: dict = Depends(get_current_user)) -> dict:
+    if user["role"] != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Недостаточно прав. Действие доступно только руководителю.",
+        )
+    return user
+
+
 def init_db():
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("""
@@ -57,20 +94,24 @@ class QuestionAssessment(BaseModel):
 
 
 class A3vonokEvaluation(BaseModel):
-    agent_tag: str  # "0" или "1" — какой из спикеров является оператором
+    agent_tag: str
     summary: str
     items: list[QuestionAssessment]
 
 
 @app.get("/", response_class=HTMLResponse)
-async def serve_frontend():
+async def serve_frontend(user: dict = Depends(get_current_user)):
     with open("index.html", "r", encoding="utf-8") as f:
         return f.read()
 
 
+@app.get("/api/me")
+async def get_me(user: dict = Depends(get_current_user)):
+    return user
+
+
 @app.get("/api/state")
-async def get_state():
-    """Отдает сохраненную базу оценок и чек-листов с сервера"""
+async def get_state(user: dict = Depends(get_current_user)):
     with sqlite3.connect(DB_PATH) as conn:
         row = conn.execute("SELECT data FROM app_state WHERE id = 1").fetchone()
         if row:
@@ -79,8 +120,7 @@ async def get_state():
 
 
 @app.post("/api/state")
-async def save_state(request: Request):
-    """Сохраняет актуальное состояние кабинета в базу SQLite"""
+async def save_state(request: Request, user: dict = Depends(require_admin)):
     body = await request.json()
     raw_json = json.dumps(body, ensure_ascii=False)
     with sqlite3.connect(DB_PATH) as conn:
@@ -92,151 +132,12 @@ async def save_state(request: Request):
         conn.commit()
     return {"status": "ok"}
 
-@app.get("/api/export-excel")
-async def export_excel():
-    """Генерирует и отдает Excel-файл (.xlsx) из базы данных SQLite"""
-    with sqlite3.connect(DB_PATH) as conn:
-        row = conn.execute("SELECT data FROM app_state WHERE id = 1").fetchone()
-
-    if not row:
-        raise HTTPException(status_code=404, detail="База данных пока пуста.")
-
-    data = json.loads(next(iter(row)))
-    evaluations = data.get("evaluations", [])
-
-    if not evaluations:
-        raise HTTPException(status_code=400, detail="Нет сохранённых оценок для выгрузки.")
-
-    wb = Workbook()
-
-    # Стили шапки таблицы
-    header_font = Font(bold=True, color="FFFFFF")
-    header_fill = PatternFill(start_color="1874D1", end_color="1874D1", fill_type="solid")
-
-    def style_header(ws):
-        for cell in next(ws.iter_rows(max_row=1)):
-            cell.font = header_font
-            cell.fill = header_fill
-            
-
-    # ==========================================
-    # ЛИСТ 1: ЖУРНАЛ ПРОВЕРОК
-    # ==========================================
-    ws_log = wb.active
-    ws_log.title = "Журнал проверок"
-    ws_log.append([
-        "Дата звонка",
-        "Сотрудник",
-        "Отдел",
-        "Чек-лист",
-        "Итоговая оценка (%)",
-        "Крит. ошибка",
-        "Звонок / Файл",
-        "Резюме и комментарий",
-    ])
-    style_header(ws_log)
-
-    emp_stats = {}
-
-    for ev in evaluations:
-        score = round(float(ev.get("score", 0)), 1)
-        is_crit = bool(ev.get("critical", False))
-        emp = ev.get("employee", "Не указан")
-
-        ws_log.append([
-            ev.get("date", ""),
-            emp,
-            ev.get("department", ""),
-            ev.get("templateName", ""),
-            score,
-            "Да" if is_crit else "Нет",
-            ev.get("call", ""),
-            ev.get("comment", ""),
-        ])
-
-        # Копим статистику для 3-го листа
-        if emp not in emp_stats:
-            emp_stats[emp] = {"count": 0, "sum_score": 0.0, "crit": 0}
-        emp_stats[emp]["count"] += 1
-        emp_stats[emp]["sum_score"] += score
-        if is_crit:
-            emp_stats[emp]["crit"] += 1
-
-    # ==========================================
-    # ЛИСТ 2: ДЕТАЛИЗАЦИЯ ПО КРИТЕРИЯМ
-    # ==========================================
-    ws_det = wb.create_sheet(title="Детализация по критериям")
-    ws_det.append([
-        "Дата звонка",
-        "Сотрудник",
-        "Чек-лист",
-        "Раздел",
-        "Критерий",
-        "Балл",
-        "Макс. балл",
-        "Мнение ИИ / Обоснование",
-    ])
-    style_header(ws_det)
-
-    for ev in evaluations:
-        tpl = ev.get("templateSnapshot", {})
-        answers = ev.get("answers", {})
-        reasons = ev.get("aiReasons", {})
-
-        for sec in tpl.get("sections", []):
-            for q in sec.get("items", []):
-                qid = q.get("id")
-                ans = answers.get(qid)
-                ws_det.append([
-                    ev.get("date", ""),
-                    ev.get("employee", ""),
-                    ev.get("templateName", ""),
-                    sec.get("name", ""),
-                    q.get("name", ""),
-                    "Не применимо" if ans is None else ans,
-                    q.get("max", ""),
-                    reasons.get(qid, ""),
-                ])
-
-    # ==========================================
-    # ЛИСТ 3: СВОДКА ПО СОТРУДНИКАМ
-    # ==========================================
-    ws_rep = wb.create_sheet(title="Сводка по сотрудникам")
-    ws_rep.append([
-        "Сотрудник",
-        "Проверено звонков",
-        "Средний балл (%)",
-        "Критических ошибок",
-    ])
-    style_header(ws_rep)
-
-    for emp, st in sorted(emp_stats.items()):
-        avg = round(st["sum_score"] / st["count"], 1) if st["count"] else 0
-        ws_rep.append([emp, st["count"], avg, st["crit"]])
-
-    # Автоподбор ширины колонок на всех листах
-    for ws in wb.worksheets:
-        for col in ws.columns:
-            max_len = max(len(str(cell.value or "")) for cell in col)
-            col_letter = next(iter(col)).column_letter
-            ws.column_dimensions[col_letter].width = min(max_len + 4, 55)
-
-    buffer = io.BytesIO()
-    wb.save(buffer)
-    buffer.seek(0)
-
-    filename = f"A3vonok_Report_{datetime.now().strftime('%Y-%m-%d')}.xlsx"
-    return StreamingResponse(
-        buffer,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
 
 @app.post("/api/analyze-call")
 async def analyze_call(
     audio: UploadFile = File(...),
     template_json: str = Form(...),
+    user: dict = Depends(require_admin),
 ):
     if not audio.filename:
         raise HTTPException(status_code=400, detail="Файл не выбран.")
@@ -278,7 +179,6 @@ async def analyze_call(
         operation = stt.run_deferred(audio_bytes)
         stt_result = operation.wait()
 
-                # Собираем сырые реплики с исходными тегами дикторов ("0" или "1")
         raw_utterances = []
         for channel in stt_result:
             speaker_tag = str(channel.tag)
@@ -301,7 +201,6 @@ async def analyze_call(
                 status_code=400, detail="Не удалось распознать речь в аудиофайле."
             )
 
-        # Формируем текст с метками Спикер 0 / Спикер 1 для нейросети
         raw_dialogue_text = "\n".join(
             [f"[{u['time']}] Спикер {u['tag']}: {u['text']}" for u in raw_utterances]
         )
@@ -343,7 +242,6 @@ async def analyze_call(
         raw_json_text = next(iter(gpt_result.alternatives)).text
         evaluation_data = json.loads(raw_json_text)
 
-        # Расставляем точные роли "Оператор" и "Клиент" на основе вывода YandexGPT
         detected_agent_tag = str(evaluation_data.get("agent_tag", "0")).strip()
         final_utterances = []
         for u in raw_utterances:
@@ -361,8 +259,6 @@ async def analyze_call(
             "evaluation": evaluation_data,
         }
 
-
-
     except HTTPException:
         raise
     except Exception as e:
@@ -371,3 +267,129 @@ async def analyze_call(
     finally:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
+
+
+@app.get("/api/export-excel")
+async def export_excel(user: dict = Depends(get_current_user)):
+    with sqlite3.connect(DB_PATH) as conn:
+        row = conn.execute("SELECT data FROM app_state WHERE id = 1").fetchone()
+
+    if not row:
+        raise HTTPException(status_code=404, detail="База данных пока пуста.")
+
+    data = json.loads(next(iter(row)))
+    evaluations = data.get("evaluations", [])
+
+    if not evaluations:
+        raise HTTPException(status_code=400, detail="Нет сохранённых оценок для выгрузки.")
+
+    wb = Workbook()
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="1874D1", end_color="1874D1", fill_type="solid")
+
+    def style_header(ws):
+        for cell in next(ws.iter_rows(max_row=1)):
+            cell.font = header_font
+            cell.fill = header_fill
+
+    ws_log = wb.active
+    ws_log.title = "Журнал проверок"
+    ws_log.append([
+        "Дата звонка",
+        "Сотрудник",
+        "Отдел",
+        "Чек-лист",
+        "Итоговая оценка (%)",
+        "Крит. ошибка",
+        "Звонок / Файл",
+        "Резюме и комментарий",
+    ])
+    style_header(ws_log)
+
+    emp_stats = {}
+
+    for ev in evaluations:
+        score = round(float(ev.get("score", 0)), 1)
+        is_crit = bool(ev.get("critical", False))
+        emp = ev.get("employee", "Не указан")
+
+        ws_log.append([
+            ev.get("date", ""),
+            emp,
+            ev.get("department", ""),
+            ev.get("templateName", ""),
+            score,
+            "Да" if is_crit else "Нет",
+            ev.get("call", ""),
+            ev.get("comment", ""),
+        ])
+
+        if emp not in emp_stats:
+            emp_stats[emp] = {"count": 0, "sum_score": 0.0, "crit": 0}
+        emp_stats[emp]["count"] += 1
+        emp_stats[emp]["sum_score"] += score
+        if is_crit:
+            emp_stats[emp]["crit"] += 1
+
+    ws_det = wb.create_sheet(title="Детализация по критериям")
+    ws_det.append([
+        "Дата звонка",
+        "Сотрудник",
+        "Чек-лист",
+        "Раздел",
+        "Критерий",
+        "Балл",
+        "Макс. балл",
+        "Мнение ИИ / Обоснование",
+    ])
+    style_header(ws_det)
+
+    for ev in evaluations:
+        tpl = ev.get("templateSnapshot", {})
+        answers = ev.get("answers", {})
+        reasons = ev.get("aiReasons", {})
+
+        for sec in tpl.get("sections", []):
+            for q in sec.get("items", []):
+                qid = q.get("id")
+                ans = answers.get(qid)
+                ws_det.append([
+                    ev.get("date", ""),
+                    ev.get("employee", ""),
+                    ev.get("templateName", ""),
+                    sec.get("name", ""),
+                    q.get("name", ""),
+                    "Не применимо" if ans is None else ans,
+                    q.get("max", ""),
+                    reasons.get(qid, ""),
+                ])
+
+    ws_rep = wb.create_sheet(title="Сводка по сотрудникам")
+    ws_rep.append([
+        "Сотрудник",
+        "Проверено звонков",
+        "Средний балл (%)",
+        "Критических ошибок",
+    ])
+    style_header(ws_rep)
+
+    for emp, st in sorted(emp_stats.items()):
+        avg = round(st["sum_score"] / st["count"], 1) if st["count"] else 0
+        ws_rep.append([emp, st["count"], avg, st["crit"]])
+
+    for ws in wb.worksheets:
+        for col in ws.columns:
+            max_len = max(len(str(cell.value or "")) for cell in col)
+            col_letter = next(iter(col)).column_letter
+            ws.column_dimensions[col_letter].width = min(max_len + 4, 55)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"A3vonok_Report_{datetime.now().strftime('%Y-%m-%d')}.xlsx"
+    return StreamingResponse(
+        buffer,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
