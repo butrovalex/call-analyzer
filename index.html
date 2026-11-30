@@ -25,7 +25,7 @@
 <body>
 <header>
   <div class="brand">A3<span>vonok</span> <small style="font-size:12px;font-weight:400">/ контроль качества + AI</small></div>
-  <div class="row"><small>Рабочий кабинет · SpeechKit & YandexGPT</small><span class="pill">Загрузка...</span></div>
+  <div class="row"><small>Рабочий кабинет · SpeechKit & YandexGPT</small><span class="pill">Загрузка...</span><button class="btn small" style="padding:4px 10px;font-size:12px" onclick="switchUser()">Сменить пользователя</button></div>
 </header>
 <div class="layout">
   <aside id="nav"></aside>
@@ -379,7 +379,62 @@ async function initApp(){
   }catch(e){console.warn('Ошибка инициализации:',e)}
   render();
 }
+async function switchUser(){const res=await fetch("/api/logout?r="+Date.now(),{cache:"no-store"});if(res.ok){location.reload();}}
 initApp();
 </script>
 </body>
 </html>
+<div id="loginOverlay" style="position:fixed;inset:0;background:#13243e;display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px">
+  <div class="card" style="width:100%;max-width:380px;padding:26px">
+    <div class="brand" style="color:#13243e;margin-bottom:6px">A3<span>vonok</span></div>
+    <p class="muted" style="margin-bottom:18px">Вход в систему контроля качества звонков</p>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label class="field">Логин<input id="loginUser" type="text" placeholder="admin"></label>
+      <label class="field">Пароль<input id="loginPass" type="password" placeholder="••••••"></label>
+      <div id="loginErr" class="error hidden"></div>
+      <button class="btn primary" style="width:100%;margin-top:4px" onclick="doLogin()">Войти в кабинет</button>
+    </div>
+  </div>
+</div>
+<script>
+const origFetch = window.fetch;
+window.fetch = function(url, opts = {}) {
+  const tok = sessionStorage.getItem('a3_token');
+  if (tok && String(url).startsWith('/api/')) {
+    opts.headers = Object.assign({}, opts.headers, { 'X-Auth-Token': tok });
+  }
+  return origFetch(url, opts);
+};
+
+async function doLogin() {
+  const u = document.getElementById('loginUser').value.trim();
+  const p = document.getElementById('loginPass').value.trim();
+  const err = document.getElementById('loginErr');
+  err.classList.add('hidden');
+  try {
+    const res = await origFetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: u, password: p })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Ошибка входа');
+    sessionStorage.setItem('a3_token', data.token);
+    document.getElementById('loginOverlay').classList.add('hidden');
+    initApp();
+  } catch (e) {
+    err.textContent = e.message;
+    err.classList.remove('hidden');
+  }
+}
+
+function switchUser() {
+  sessionStorage.removeItem('a3_token');
+  document.getElementById('loginPass').value = '';
+  document.getElementById('loginOverlay').classList.remove('hidden');
+}
+
+if (sessionStorage.getItem('a3_token')) {
+  document.getElementById('loginOverlay').classList.add('hidden');
+}
+</script>
